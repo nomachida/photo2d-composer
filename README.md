@@ -4,6 +4,14 @@
 
 実写写真に2Dキャラクターを自然に溶け込ませる、**「実写背景レタッチ → クロマキーキャラ生成＆自動透過 → 接点・環境光・2層影を合わせた実写合成 → 4種仕上げ比較＆SNS投稿（1分検品）」** までを一気通貫で回すオープンソース・ツールキットです。
 
+### Showcase / 合成サンプル
+
+**Scene Mode（通常シーン合成：接地・落ち影・環境光合わせ）**
+![Scene Mode Showcase](assets/showcase_scene.jpg)
+
+**Selfie Mode（自撮りアップ合成 ＋ アナログ仕上げ）**
+![Selfie Mode Showcase](assets/showcase_selfie.jpg)
+
 ---
 
 ## Key Features / 主な機能

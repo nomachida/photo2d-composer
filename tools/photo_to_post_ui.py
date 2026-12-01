@@ -877,7 +877,14 @@ def run_server(jobs_dir: Path, port: int, open_browser: bool):
                     if not dest_dir.is_absolute():
                         dest_dir = REPO_ROOT / dest_dir
                     dest_dir.mkdir(parents=True, exist_ok=True)
-                    dest_path = dest_dir / f"{jid}_{fname}"
+                    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+                    stem = Path(fname).stem
+                    ext = Path(fname).suffix or ".png"
+                    dest_path = dest_dir / f"{jid}_{stem}_{ts}{ext}"
+                    idx = 2
+                    while dest_path.exists():
+                        dest_path = dest_dir / f"{jid}_{stem}_{ts}_{idx}{ext}"
+                        idx += 1
                     shutil.copy2(jdir / fname, dest_path)
                     self._json({"ok": True, "saved_path": str(dest_path)})
                     return
@@ -892,6 +899,10 @@ def run_server(jobs_dir: Path, port: int, open_browser: bool):
                     POSES_DIR.mkdir(parents=True, exist_ok=True)
                     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
                     dest_path = POSES_DIR / f"{jid}_{ts}_cutout.png"
+                    idx = 2
+                    while dest_path.exists():
+                        dest_path = POSES_DIR / f"{jid}_{ts}_{idx}_cutout.png"
+                        idx += 1
                     shutil.copy2(src_p, dest_path)
                     self._json({"ok": True, "saved_path": str(dest_path)})
                     return
