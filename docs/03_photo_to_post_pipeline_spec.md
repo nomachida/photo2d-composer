@@ -1,43 +1,33 @@
-# 03. Photo-to-Post パイプライン拡張仕様書（実写＋キャラ SNS自動運用ツール）
+# 03. Photo2D Composer パイプライン仕様書（実写背景×2Dキャラ合成ツール）
 
 - 作成日：2026-12-01
 - ステータス：実装済み（v1.0）
 - 対象リポジトリ：`photo2d-composer`
-- 設計原則：Upload-Post API による投稿実行層・Human-in-the-loop（1分検品）を前提とする
 
 ---
 
-## 1. 全体ワークフロー（7ステップ ＋ Cloudflare モバイル窓口）
+## 1. 全体ワークフロー（5ステップ）
 
 ```text
-[1] オーナーがスマホ／PCから写真をアップロード
-    - ローカル開発時：photo_to_post_ui.py（モバイル対応レスポンシブUI）
-    - 本番運用時　　：Cloudflare Workers + R2（スマホ用アップロード＆1分検品窓口 / Cloudflare Access等で本人限定）
+[1] 写真をアップロード（photo_to_post_ui.py ローカルWeb UI）
  ↓
 [2] 実写＋キャラ系アートスタイルへ自動レタッチ（photo_retouch.py）
-    - 低彩度シネマティック夜道 / リミナル青緑 / 曇天廃社 などのプリセット選択
-    - 4:5 (Instagram / X縦最適) または 16:9 へ構図クロップ
+    - CineStill 800T風 / 色相圧縮 / レンズボケ / 曇天リミナル / レタッチなし
+    - 4:5 / 16:9 / 9:16 等へ構図クロップ
  ↓
 [3] 写真の構図・接地面・アイレベルを解析 → Nano Banana が指定キャラを生成
-    - 参照：原液PixAI ＋ 三面図マスターシート（2枚同時参照）
-    - ★重要：白背景透過はオミット。背景はクロマキー単色（#00FF00 グリーンバック or #0000FF ブルーバック）で出力
-    - クロマキー抜き＋デスピル（色かぶり除去）で髪の毛1本まで完全透過
+    - 参照：原液 ＋ 三面図マスターシート（2枚同時参照）
+    - 通常（背景空間配置） / 自撮り（顔アップ）モード切替、または既存ポーズ再利用
+    - 背景はクロマキー単色（#00FF00 グリーンバック）で出力 → HSVクロマキー＋デスピルで完全透過
  ↓
 [4] GPT / $photo-character-composite で実写合成
     - 体重がかかる接点（靴底・腰・支え手）合わせ
     - 無灯火の壁・路面基準の環境光露出合わせ ＋ 光源側リムライト
-    - 2層影（接触影＋落ち影）＋ プリマルチプライド縮小 ＋ 微細ぼかし（σ=0.32〜0.44px）
+    - 2層影（接触影＋落ち影）＋ プリマルチプライド縮小 ＋ 微細ぼかし
  ↓
-[5] フィルター最終仕上げ（subcul_finish.py）
-    - 必要に応じてくすみ低彩度（赤保護）・粒子・微細色収差を適用
- ↓
-[6] 1分検品UIでオーナーが確認・編集（Human-in-the-loop）
-    - 完成画像プレビュー
-    - X用ポスト文（URLなし運用可） / Instagram用キャプション＆ハッシュタグ編集
-    - 「承認＆即時投稿」または「予約投稿」を選択
- ↓
-[7] X ＆ Instagram へ自動ポスト（Upload-Post API）
-    - 承認済みアイテムのみ配信（完全自動投稿はしない）
+[5] 4種フィルター一括比較＆ローカル保存（subcul_finish.py）
+    - No Filter / tachie_clean / subtle_analog / seed_lofi を横並び比較
+    - クリックで採用画像を選択し、タイムスタンプ付き（上書き防止）でローカル保存
 ```
 
 ---
@@ -57,21 +47,21 @@
 ```text
 photo2d-composer/
 ├── tools/
-│   ├── photo_retouch.py          # [Step 2] 実写写真のスタイル別レタッチ（夜道青緑・曇天リミナル等）
+│   ├── photo_retouch.py          # [Step 2] 実写写真のスタイル別レタッチ
 │   ├── chromakey_cutout.py       # [Step 3] G/Bクロマキー高精度透過 ＋ デスピル処理
-│   ├── subcul_finish.py          # [Step 5] 既存：仕上げフィルター
-│   ├── social_poster.py          # [Step 7] Upload-Post API クライアント（X / Instagram 画像投稿）
-│   └── photo_to_post_ui.py       # [Step 1〜7統合] ローカルWebダッシュボード（アップロード→生成→確認→投稿）
-└── .env.example                  # GEMINI_API_KEY, OPENAI_API_KEY, UPLOAD_POST_API_KEY
+│   ├── pipeline_runner.py        # [Step 3〜5] Gemini生成 ＋ GPT合成 ＋ 4種仕上げ生成
+│   ├── subcul_finish.py          # [Step 5] 仕上げフィルター
+│   ├── setup_composite_skill.py  # OpenAI Hosted Skill 登録ヘルパー
+│   └── photo_to_post_ui.py       # [Step 1〜5統合] ローカルWebダッシュボード
+└── .env.example                  # GEMINI_API_KEY, OPENAI_API_KEY
 ```
 
 ---
 
-## 4. 段階的実装ロードマップ
+## 4. 段階的実装マイルストーン
 
 | Phase | 内容 | 完了条件（ゲート） |
 |---|---|---|
-| **Phase A（技術検証）** | Nano Banana の **グリーンバック(`#00FF00`) / ブルーバック(`#0000FF`) 出力 ＋ クロマキー抜き＆デスピル** テスト | 暗背景に乗せて、白ジャージ穴あきゼロ・髪の遊び毛ループ抜け完璧・緑/青スピルゼロを確認 |
-| **Phase B（ローカル処理基盤）** | `photo_retouch.py` ＋ `chromakey_cutout.py` ＋ 1分検品＆アップロード用 `photo_to_post_ui.py` の構築 | 写真アップ → レタッチ → キャラ合成確認 → キャプション編集までローカルUIで完結 |
-| **Phase C（API・SNS連携）** | Gemini API（構図解析＆Nano Banana生成）＋ GPT合成連携 ＋ Upload-Post API（X / Instagram 自動投稿）接続 | テスト投稿1本が「写真アップ → 1分検品 → X/IG投稿」まで一気通貫で通ること |
-| **Phase D（Cloudflareモバイル窓口）** | Cloudflare Workers + R2 にアップロード＆1分検品窓口をデプロイ（`manifest.json` スキーマは Phase B と共通化） | 外出先のスマホから写真アップロード→処理完了通知→スマホから1分検品＆承認投稿ができること |
+| **Phase A（技術検証）** | Nano Banana の **グリーンバック(`#00FF00`) 出力 ＋ クロマキー抜き＆デスピル** テスト | 暗背景に乗せて、白衣装の穴あきゼロ・髪の遊び毛ループ抜け完璧・緑スピルゼロを確認 |
+| **Phase B（ローカル処理基盤）** | `photo_retouch.py` ＋ `chromakey_cutout.py` ＋ `photo_to_post_ui.py` の構築 | 写真アップ → レタッチ → キャラ透過 → 合成プレビューまでローカルUIで完結 |
+| **Phase C（API連携＆仕上げ）** | Gemini API（構図解析＆Nano Banana生成）＋ GPT Hosted Skill 合成 ＋ 4種仕上げ比較＆上書き防止保存 | 写真アップロードから4種仕上げ比較・ローカル保存まで一気通貫で完了すること |

@@ -24,13 +24,12 @@
   ```bash
   python tools/photo_retouch.py --input raw.jpg --output retouched.png --preset night_vending_teal --aspect 4:5
   ```
-- **[photo_to_post_ui.py](./photo_to_post_ui.py)**：モバイル対応の写真アップロード → 自動レタッチ → Geminiキャラ自動生成（グリーンバック→クロマキー透過）→ GPT実写合成 → フィルター仕上げ → 1分検品 → X/Instagram自動ポスト（Upload-Post API）の一気通貫ダッシュボード。
+- **[photo_to_post_ui.py](./photo_to_post_ui.py)**：写真アップロード → 自動レタッチ → Geminiキャラ自動生成（グリーンバック→クロマキー透過）→ GPT実写合成 → 4種フィルター仕上げ比較＆ローカル保存の一気通貫ダッシュボード。
   ```bash
   # .env.example を .env にコピーして APIキーを設定してから起動
   python tools/photo_to_post_ui.py --port 8770
   ```
-- **[pipeline_runner.py](./pipeline_runner.py)**：Gemini REST API（構図解析＆グリーンバック生成→クロマキー抜き）＆ OpenAI Images Edit API（実写背景合成）のゼロ依存ランナー。
-- **[social_poster.py](./social_poster.py)**：Upload-Post API 経由の X / Instagram 自動投稿クライアント（`status == "approved"` 必須の安全ガード＆`--dry-run` 対応）。
+- **[pipeline_runner.py](./pipeline_runner.py)**：Gemini REST API（構図解析＆グリーンバック生成→クロマキー抜き）＆ OpenAI Hosted Skills（実写背景合成）のランナー。
 - **[setup_composite_skill.py](./setup_composite_skill.py)**：`skills/photo-character-composite/` を ZIP 化して OpenAI Hosted Skills に登録し、`output/photo-composite-api.json` を生成するセットアップヘルパー。
 
 ## 実装予定ツール（Phase 2〜3で順次追加）

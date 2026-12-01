@@ -34,11 +34,26 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from chromakey_cutout import chromakey_cutout
-from social_poster import _encode_multipart, load_dotenv_simple
 from subcul_finish import PRESETS as FINISH_PRESETS, apply_subcul_finish
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_PROFILE_PATH = REPO_ROOT / "illustrators" / "sample-character" / "profile.json"
+
+
+def load_dotenv_simple(repo_root: Path):
+    """python-dotenv 不要の軽量 .env ローダー（.env の最新値を反映）。"""
+    env_file = repo_root / ".env"
+    if not env_file.is_file():
+        return
+    for line in env_file.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        k = k.strip()
+        v = v.strip().strip('"').strip("'")
+        if k and v:
+            os.environ[k] = v
 
 
 def load_character_profile() -> dict:
@@ -62,7 +77,6 @@ def get_api_status() -> dict[str, bool]:
     return {
         "gemini": bool(os.environ.get("GEMINI_API_KEY", "").strip()),
         "openai": bool(os.environ.get("OPENAI_API_KEY", "").strip()),
-        "upload_post": bool(os.environ.get("UPLOAD_POST_API_KEY", "").strip()),
     }
 
 
@@ -139,7 +153,7 @@ def analyze_and_generate_character(job_dir: Path, shot_mode: str | None = None) 
         "カメラを至近距離で覗き込む自撮り顔アップ" if mode == "selfie" else "この写真の空間に自然に馴染むリラックスしたポーズ"
     )
 
-    # 3-1. 写真の構図・接点・光源を解析し、ポーズ指示＆SNSキャプション案を作成
+    # 3-1. 写真の構図・接点・光源を解析し、ポーズ指示を作成
     bg_b64, bg_mime = _img_to_b64(bg_path, max_side=1024)
     mode_hint = (
         "SHOT MODE: SELFIE (smartphone front-camera close-up portrait). "
@@ -160,9 +174,7 @@ def analyze_and_generate_character(job_dir: Path, shot_mode: str | None = None) 
         '  "camera_angle": "exact camera angle, framing, and eye-level matching the photo and user request",\n'
         '  "contact_surface": "where the character sits/stands/leans in the photo (used later for compositing)",\n'
         '  "lighting_notes": "direction and color of ambient and key lights in the photo",\n'
-        '  "pose_prompt_en": "detailed English description of ONLY the character body posture, limb positions, gaze, and framing (e.g., sitting posture on an invisible seat, leaning posture against an invisible railing). NEVER include any chair, bench, railing, fence, desk, wall, or background object in pose_prompt_en!",\n'
-        '  "x_text_ja": "short moody Japanese X post under 80 chars, NO URLs, natural indie-game character vibe",\n'
-        '  "ig_text_ja": "short Japanese Instagram caption with 4-5 relevant hashtags"\n'
+        '  "pose_prompt_en": "detailed English description of ONLY the character body posture, limb positions, gaze, and framing (e.g., sitting posture on an invisible seat, leaning posture against an invisible railing). NEVER include any chair, bench, railing, fence, desk, wall, or background object in pose_prompt_en!"\n'
         "}"
     )
     analysis_resp = _gemini_post(
@@ -184,8 +196,6 @@ def analyze_and_generate_character(job_dir: Path, shot_mode: str | None = None) 
                         "contact_surface": {"type": "STRING"},
                         "lighting_notes": {"type": "STRING"},
                         "pose_prompt_en": {"type": "STRING"},
-                        "x_text_ja": {"type": "STRING"},
-                        "ig_text_ja": {"type": "STRING"},
                     },
                     "required": [
                         "framing",
@@ -193,8 +203,6 @@ def analyze_and_generate_character(job_dir: Path, shot_mode: str | None = None) 
                         "contact_surface",
                         "lighting_notes",
                         "pose_prompt_en",
-                        "x_text_ja",
-                        "ig_text_ja",
                     ],
                 },
             },
@@ -293,15 +301,10 @@ def analyze_and_generate_character(job_dir: Path, shot_mode: str | None = None) 
     pose_archive_name = f"{job_dir.name}_{pose_ts}_cutout.png"
     cutout.save(poses_dir / pose_archive_name)
 
-    # manifest 更新（キャプションが空なら自動案をセット）
+    # manifest 更新
     manifest["scene_plan"] = scene_plan
     manifest["char_file"] = "char_cutout.png"
     manifest["status"] = "char_generated"
-    post = manifest.setdefault("post", {})
-    if not post.get("x_text"):
-        post["x_text"] = scene_plan.get("x_text_ja", "")
-    if not post.get("ig_text"):
-        post["ig_text"] = scene_plan.get("ig_text_ja", "")
     manifest["updated_at"] = datetime.now().isoformat(timespec="seconds")
     mf_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     return manifest

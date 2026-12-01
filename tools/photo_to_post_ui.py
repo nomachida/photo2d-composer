@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Photo-to-Post UI (Phase C) — 写真アップ→レタッチ→キャラ自動生成→GPT合成→1分検品→X/IG投稿
+Photo2D Composer UI — 写真アップ→レタッチ→キャラ自動生成→GPT実写合成→4種仕上げ比較＆保存
 
-.env に GEMINI_API_KEY / OPENAI_API_KEY / UPLOAD_POST_API_KEY を設定することで、
+.env に GEMINI_API_KEY / OPENAI_API_KEY を設定することで、
 全ステップをブラウザ上のボタン1クリックで実行できる。
 
 使い方:
@@ -35,7 +35,6 @@ from pipeline_runner import (
     generate_finish_variants,
     get_api_status,
 )
-from social_poster import post_job
 from subcul_finish import PRESETS as FINISH_PRESETS, apply_subcul_finish
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -151,7 +150,7 @@ HTML_UI = r"""<!DOCTYPE html>
 
   <section class="card">
     <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-      <h2>②〜④ パイプライン実行 ＆ 1分検品・自動投稿</h2>
+      <h2>②〜③ パイプライン実行 ＆ 4種仕上げ比較</h2>
       <div class="msg" id="topMsg">左からジョブを選択してください</div>
     </div>
     <div class="err" id="errBox"></div>
@@ -208,7 +207,7 @@ HTML_UI = r"""<!DOCTYPE html>
     <div class="finish-section" id="finishSection" style="display:none;">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
         <h2 style="margin:0;">🎨 最終仕上げ比較（クリックで採用画像を選択）</h2>
-        <span class="msg" id="finishHint">緑枠の画像がローカル保存・SNS投稿の対象になります</span>
+        <span class="msg" id="finishHint">緑枠の画像がローカル保存の対象になります</span>
       </div>
       <div class="finish-grid" id="finishGrid"></div>
     </div>
@@ -216,26 +215,6 @@ HTML_UI = r"""<!DOCTYPE html>
     <div class="pose-drawer" id="poseDrawer" style="display:none;">
       <label style="margin:0;">📂 既存ポーズから選ぶ（output/poses — クリックでStep 2へ即セット・Gemini課金なし）</label>
       <div class="pose-picker" id="posePicker"></div>
-    </div>
-
-    <div id="postEditor" style="display:none; flex-direction:column; gap:10px; border-top:1px solid var(--border); padding-top:12px;">
-      <h2>Step 4. 1分検品 ＆ X / Instagram 自動ポスト</h2>
-      <div class="row">
-        <div>
-          <label>X (Twitter) ポスト文（<span id="xCount">0</span> / 140字・URLなし推奨）</label>
-          <textarea id="xText" placeholder="Step 2実行時に自動提案されます（手動編集可）"></textarea>
-        </div>
-        <div>
-          <label>Instagram キャプション＆ハッシュタグ</label>
-          <textarea id="igText" placeholder="Step 2実行時に自動提案されます（手動編集可）"></textarea>
-        </div>
-      </div>
-      <div class="row">
-        <button onclick="saveReview('ready_for_review')">下書き保存</button>
-        <button class="ok" onclick="saveReview('approved')">✓ 1分検品OK（投稿承認）</button>
-        <button onclick="runPost(true)">ドライラン確認</button>
-        <button class="post" id="btnPost" onclick="runPost(false)">🚀 X ＆ Instagram に自動ポスト</button>
-      </div>
     </div>
   </section>
 </div>
@@ -268,7 +247,7 @@ async function init() {
   const res = await fetch("/api/meta");
   const meta = await res.json();
   const badges = document.getElementById("apiBadges");
-  const labels = { gemini: "Gemini API", openai: "OpenAI API", upload_post: "Upload-Post API" };
+  const labels = { gemini: "Gemini API", openai: "OpenAI API" };
   Object.entries(labels).forEach(([k, label]) => {
     const ok = meta.api_status[k];
     const span = document.createElement("span");
@@ -372,7 +351,6 @@ function selectJob(jobId) {
   if (!j) return;
   document.getElementById("stageGrid").style.display = "grid";
   document.getElementById("poseDrawer").style.display = "flex";
-  document.getElementById("postEditor").style.display = "flex";
   document.getElementById("topMsg").textContent = `Job: ${j.job_id} | Status: ${j.status}`;
   document.getElementById("reRetouchPreset").value = j.retouch_preset || "cinestill_night";
   document.getElementById("shotModeSelect").value = j.shot_mode || "scene";
@@ -402,17 +380,13 @@ function selectJob(jobId) {
     finalEmpty.style.display = "block";
   }
 
-  document.getElementById("xText").value = j.post?.x_text || "";
-  document.getElementById("igText").value = j.post?.ig_text || "";
-  document.getElementById("btnPost").disabled = (j.status !== "approved");
   renderFinishGrid(j, ts);
-  updateXCount();
 }
 
 const FINISH_LABELS = [
   ["nofilter", "No Filter（合成原画）"],
   ["tachie_clean", "tachie_clean（クリーン）"],
-  ["subtle_analog", "subtle_analog（SNS推奨）"],
+  ["subtle_analog", "subtle_analog（アナログ仕上げ）"],
   ["seed_lofi", "seed_lofi（強ローファイ）"]
 ];
 
@@ -572,40 +546,6 @@ async function savePoseToLibrary() {
   } catch (e) { showError(e.message); }
 }
 
-async function saveReview(status) {
-  if (!currentJobId) return;
-  try {
-    await apiPost("/api/review", {
-      job_id: currentJobId,
-      status,
-      x_text: document.getElementById("xText").value,
-      ig_text: document.getElementById("igText").value
-    });
-    document.getElementById("topMsg").textContent = `保存しました (${status})`;
-    await refreshJobs(currentJobId);
-  } catch (e) { showError(e.message); }
-}
-
-async function runPost(dryRun) {
-  if (!currentJobId) return;
-  try {
-    document.getElementById("topMsg").textContent = dryRun ? "ドライラン確認中..." : "X & Instagram へ投稿中...";
-    const res = await apiPost("/api/post_social", { job_id: currentJobId, dry_run: dryRun });
-    if (dryRun) {
-      alert("【ドライランOK】\n" + JSON.stringify(res, null, 2));
-      document.getElementById("topMsg").textContent = "ドライラン確認完了";
-    } else {
-      document.getElementById("topMsg").textContent = "X & Instagram 投稿完了！";
-      await refreshJobs(currentJobId);
-    }
-  } catch (e) { showError(e.message); }
-}
-
-function updateXCount() {
-  document.getElementById("xCount").textContent = document.getElementById("xText").value.length;
-}
-document.getElementById("xText").addEventListener("input", updateXCount);
-
 init();
 </script>
 </body>
@@ -655,7 +595,6 @@ class JobManager:
             "status": "retouched",
             "char_file": None,
             "final_file": None,
-            "post": {"x_text": "", "ig_text": "", "platforms": ["x", "instagram"]},
         }
         self._save_manifest(job_id, manifest)
         return manifest
@@ -687,13 +626,6 @@ class JobManager:
         m["final_file"] = "finished.png"
         m["finish_preset"] = preset
         m["status"] = "ready_for_review"
-        self._save_manifest(job_id, m)
-
-    def update_review(self, job_id: str, status: str, x_text: str, ig_text: str):
-        m = self._load_manifest(job_id)
-        m["status"] = status
-        m.setdefault("post", {})["x_text"] = x_text
-        m["post"]["ig_text"] = ig_text
         self._save_manifest(job_id, m)
 
 
@@ -906,21 +838,13 @@ def run_server(jobs_dir: Path, port: int, open_browser: bool):
                     shutil.copy2(src_p, dest_path)
                     self._json({"ok": True, "saved_path": str(dest_path)})
                     return
-                if self.path == "/api/review":
-                    mgr.update_review(req["job_id"], req["status"], req.get("x_text", ""), req.get("ig_text", ""))
-                    self._json({"ok": True})
-                    return
-                if self.path == "/api/post_social":
-                    res = post_job(mgr.jobs_dir / req["job_id"], dry_run=bool(req.get("dry_run", False)))
-                    self._json(res)
-                    return
                 self.send_error(404)
             except Exception as e:
                 self._json({"error": str(e)}, code=400)
 
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     url = f"http://127.0.0.1:{port}"
-    print(f"Photo-to-Post UI (Phase C) running at {url} (jobs dir: {mgr.jobs_dir})")
+    print(f"Photo2D Composer UI running at {url} (jobs dir: {mgr.jobs_dir})")
     if open_browser:
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()
     try:
@@ -932,7 +856,7 @@ def run_server(jobs_dir: Path, port: int, open_browser: bool):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Photo-to-Post Phase C 全自動パイプライン＆1分検品UI")
+    parser = argparse.ArgumentParser(description="Photo2D Composer Web UI（実写背景×2Dキャラ合成スタジオ）")
     parser.add_argument("--jobs-dir", default="jobs", help="ジョブ保存フォルダ (default: jobs)")
     parser.add_argument("--port", type=int, default=8770, help="ポート番号 (default: 8770)")
     parser.add_argument("--no-browser", action="store_true", help="自動でブラウザを開かない")
