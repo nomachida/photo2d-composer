@@ -1,0 +1,4 @@
+interface:
+  display_name: "実写＋キャラクター原画の仕上げ"
+  short_description: "確定した写真とキャラクター原画を使い、絵柄・光・接地感がそろう一枚に合成する"
+  default_prompt: "$photo-character-composite を使って、添付の背景写真と完成キャラクター原画を、元の絵柄を保って一枚のアートに仕上げてください。"

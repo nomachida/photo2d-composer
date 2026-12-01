@@ -1,0 +1,11 @@
+{
+  "name": "Sample Character",
+  "project_context": "a Japanese modern subculture indie-game IP",
+  "style_ref": "illustrators/sample-character/references/style_master.png",
+  "sheet_ref": "illustrators/sample-character/references/character_sheet.png",
+  "style_dna": "exact broken sketchy thin ink linework, flat low-saturation cel wash, expressive half-lidded eyes, subtle diagonal cheek blush hatch lines",
+  "outfit_upper": "oversized unzipped white track jacket with red sleeve stripes over a white camisole, clean minimal accessories (NO gibberish text)",
+  "outfit_knee": "oversized unzipped white track jacket with red sleeve stripes over a white camisole, dark pleated mini skirt, clean minimal accessories (NO gibberish text)",
+  "outfit_full": "oversized unzipped white track jacket with red sleeve stripes over a white camisole, dark pleated mini skirt, loose white socks, chunky dark sneakers, clean minimal accessories (NO gibberish text)",
+  "caption_tone": "short moody Japanese indie-game character vibe, NO URLs for X"
+}

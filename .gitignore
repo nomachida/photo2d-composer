@@ -1,0 +1,33 @@
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Secrets & personal account bindings (NEVER commit)
+.env
+.env.local
+output/photo-composite-api.json
+output/photo-character-composite-skill.zip
+
+# Local workspace outputs & user photos
+jobs/
+owner/
+ref/
+output/poses/*.png
+output/completed/*.png
+illustrators/*/references/*.png
+illustrators/*/references/*.jpg
+illustrators/*/references/*.webp
+
+# Archives & heavy working files
+*.zip
+*.tmp
+*.psd
+*.clip
